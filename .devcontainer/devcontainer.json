@@ -1,0 +1,24 @@
+{
+  "name": "Minecraft + PufferPanel Codespace",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "21",
+      "installMaven": false,
+      "installGradle": false
+    }
+  },
+  "forwardPorts": [8080, 25565],
+  "portsAttributes": {
+    "8080": {
+      "label": "PufferPanel Web UI",
+      "onAutoForward": "openBrowser"
+    },
+    "25565": {
+      "label": "Minecraft Java",
+      "onAutoForward": "silent"
+    }
+  },
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y rclone tmux jq curl && curl -fsSL https://packages.playit.gg/install.sh | sudo bash && curl -s https://packagecloud.io/install/repositories/pufferpanel/pufferpanel/script.deb.sh | sudo bash && sudo apt-get install -y pufferpanel",
+  "postStartCommand": "chmod +x ./boot.sh && ./boot.sh"
+}
