@@ -1,24 +1,30 @@
 {
-  "name": "Minecraft + PufferPanel Codespace",
+  "name": "MCServer-MCSManager",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
   "features": {
     "ghcr.io/devcontainers/features/java:1": {
-      "version": "21",
-      "installMaven": false,
-      "installGradle": false
+      "version": "21"
     }
   },
-  "forwardPorts": [8080, 25565],
+  "forwardPorts": [23333, 24444, 53682],
   "portsAttributes": {
-    "8080": {
-      "label": "PufferPanel Web UI",
+    "23333": {
+      "label": "MCSManager Web Panel",
       "onAutoForward": "openBrowser"
     },
-    "25565": {
-      "label": "Minecraft Java",
-      "onAutoForward": "silent"
+    "24444": {
+      "label": "MCSManager Daemon"
+    },
+    "53682": {
+      "label": "rclone Google Drive Auth"
     }
   },
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y rclone tmux jq curl && curl -fsSL https://packages.playit.gg/install.sh | sudo bash && curl -s https://packagecloud.io/install/repositories/pufferpanel/pufferpanel/script.deb.sh | sudo bash && sudo apt-get install -y pufferpanel",
-  "postStartCommand": "chmod +x ./boot.sh && ./boot.sh"
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y rclone curl gnupg tmux jq && (curl -SsL https://playit-cloud.github.io/ppa/key.gpg | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/playit.gpg >/dev/null && echo 'deb [signed-by=/etc/apt/trusted.gpg.d/playit.gpg] https://playit-cloud.github.io/ppa/data ./' | sudo tee /etc/apt/sources.list.d/playit-cloud.list && sudo apt-get update && sudo apt-get install -y playit || true) && sudo su -c \"wget -qO- https://script.mcsmanager.com/setup.sh | bash\" && chmod +x boot.sh backup.sh",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
 }
