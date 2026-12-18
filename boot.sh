@@ -1,58 +1,52 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -e
 
 GDRIVE_REMOTE="${GDRIVE_REMOTE:-gdrive}"
 GDRIVE_DIR="${GDRIVE_DIR:-MinecraftServerBackup}"
-ARCHIVE_NAME="pufferpanel_backup.tar.gz"
-SERVERS_DIR="/var/lib/pufferpanel/servers"
-CONFIG_DIR="/etc/pufferpanel"
+SERVER_DIR="${SERVER_DIR:-$HOME/mc-server}"
 
-sudo mkdir -p "$SERVERS_DIR"
+mkdir -p "$SERVER_DIR"
 
-# 1. Restore server files & panel config from Google Drive if rclone remote exists
-if rclone listremotes 2>/dev/null | grep -q "^${GDRIVE_REMOTE}:$"; then
-  if rclone lsf "${GDRIVE_REMOTE}:${GDRIVE_DIR}/${ARCHIVE_NAME}" >/dev/null 2>&1; then
-    echo "[Restore] Downloading backup from ${GDRIVE_REMOTE}:${GDRIVE_DIR}..."
-    rclone copy "${GDRIVE_REMOTE}:${GDRIVE_DIR}/${ARCHIVE_NAME}" /tmp/
-    sudo tar -xzf "/tmp/${ARCHIVE_NAME}" -C / || true
-    rm -f "/tmp/${ARCHIVE_NAME}"
-    echo "[Restore] Done."
-  fi
+echo "[1/4] Checking Google Drive (rclone)..."
+if rclone listremotes | grep -q "^${GDRIVE_REMOTE}:"; then
+  echo "Restoring existing server files from ${GDRIVE_REMOTE}:${GDRIVE_DIR}..."
+  rclone copy "${GDRIVE_REMOTE}:${GDRIVE_DIR}" "$SERVER_DIR" --progress || true
 else
-  echo "[Setup Needed] Google Drive not linked yet. Run: rclone config"
+  echo "WARNING: rclone remote '${GDRIVE_REMOTE}' not configured yet."
+  echo "Run: rclone config create ${GDRIVE_REMOTE} drive"
 fi
 
-# 2. Backup function (archives both PufferPanel server worlds and panel database)
-sync_to_gdrive() {
-  if rclone listremotes 2>/dev/null | grep -q "^${GDRIVE_REMOTE}:$"; then
-    echo "[Backup] Syncing worlds & panel data to ${GDRIVE_REMOTE}:${GDRIVE_DIR}..."
-    sudo tar -czf "/tmp/${ARCHIVE_NAME}" "$SERVERS_DIR" "$CONFIG_DIR" 2>/dev/null || true
-    if [ -f "/tmp/${ARCHIVE_NAME}" ]; then
-      rclone copyto "/tmp/${ARCHIVE_NAME}" "${GDRIVE_REMOTE}:${GDRIVE_DIR}/${ARCHIVE_NAME}" || true
-      rm -f "/tmp/${ARCHIVE_NAME}"
-      echo "[Backup] Upload complete."
-    fi
-  fi
-}
+echo "[2/4] Starting MCSManager Daemon & Web Panel..."
+pkill -f "start-daemon.sh" 2>/dev/null || true
+pkill -f "start-web.sh" 2>/dev/null || true
 
-trap 'sync_to_gdrive' EXIT
+(cd /opt/mcsmanager/daemon && nohup ./start-daemon.sh > /tmp/mcsm-daemon.log 2>&1 &)
+(cd /opt/mcsmanager/web && nohup ./start-web.sh > /tmp/mcsm-web.log 2>&1 &)
 
-# 3. Start PufferPanel in background (port 8080)
-sudo pkill -f "pufferpanel run" 2>/dev/null || true
-sudo pufferpanel run >/tmp/pufferpanel.log 2>&1 &
-
-# 4. Start Playit.gg tunnel in background
+echo "[3/4] Starting Playit.gg..."
 pkill -f "playit" 2>/dev/null || true
-playit >/tmp/playit.log 2>&1 &
+nohup playit > /tmp/playit.log 2>&1 &
 
-echo "============================================================"
-echo " PufferPanel running on Port 8080 (check VS Code Ports tab)"
-echo " Playit claim link / status: cat /tmp/playit.log"
-echo " Create panel admin (first time): sudo pufferpanel user add"
-echo "============================================================"
+echo "[4/4] Starting 30-minute auto-backup loop..."
+(
+  while true; do
+    sleep 1800
+    if rclone listremotes | grep -q "^${GDRIVE_REMOTE}:"; then
+      echo "[Auto-Backup] Syncing $SERVER_DIR -> ${GDRIVE_REMOTE}:${GDRIVE_DIR}..."
+      rclone sync "$SERVER_DIR" "${GDRIVE_REMOTE}:${GDRIVE_DIR}" \
+        --exclude "logs/**" \
+        --exclude "cache/**" \
+        --exclude "crash-reports/**" || true
+    fi
+  done
+) > /tmp/mc-autobackup.log 2>&1 &
 
-# 5. Keep alive & auto-backup every 15 minutes
-while true; do
-  sleep 900
-  sync_to_gdrive
-done
+sleep 3
+echo ""
+echo "============================================"
+echo " MCSManager Web Panel : Port 23333 (Ports tab)"
+echo " Server Directory     : $SERVER_DIR"
+echo " Playit.gg Log        : cat /tmp/playit.log"
+echo " Auto-Backup Log      : cat /tmp/mc-autobackup.log"
+echo " Manual Backup Now    : ./backup.sh"
+echo "============================================"
